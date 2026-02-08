@@ -1,0 +1,9 @@
+
+{
+  "name": "Street Dog Xorazm",
+  "short_name": "StreetDog",
+  "description": "N1 Burgers in Xorazm. Fast delivery & best taste.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
