@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { Truck, Store, ChevronRight, MapPin, Package, ArrowLeft, CheckCircle2, Search, Loader2, AlertCircle, MapPinned, LocateFixed, MessageSquare } from 'lucide-react';
 import { StreetDogLogo, safeShowAlert, safeHaptic } from '../App';
-import { GoogleGenAI } from "@google/genai";
 
 interface OrderTypeSelectorProps {
   onSelect: (type: 'pickup' | 'delivery', address?: string) => void;
