@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { CartItem } from '../types';
-import { ShoppingBag, Minus, Plus, Trash2, MessageSquareText, User, Phone, MapPin, Truck, Store } from 'lucide-react';
+import { ShoppingBag, Minus, Plus, Trash2, MessageSquareText, User, Phone, Store, MapPin, Truck } from 'lucide-react';
 
 interface CartProps {
   items: CartItem[];
@@ -50,13 +50,18 @@ const Cart: React.FC<CartProps> = ({ items, onUpdateQuantity, customerData, onCu
         ))}
       </div>
 
-      <div className="bg-gray-100 p-1 rounded-[2rem] flex gap-1">
-        <button onClick={() => onCustomerDataChange('orderType', 'pickup')} className={`flex-1 py-3.5 rounded-2xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all ${customerData.orderType === 'pickup' ? 'bg-[#FF7A00] text-black shadow-lg' : 'text-gray-400'}`}>
-          <Store className="w-4 h-4" /> Самовывоз
-        </button>
-        <button onClick={() => onCustomerDataChange('orderType', 'delivery')} className={`flex-1 py-3.5 rounded-2xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all ${customerData.orderType === 'delivery' ? 'bg-[#FF7A00] text-black shadow-lg' : 'text-gray-400'}`}>
-          <Truck className="w-4 h-4" /> Доставка
-        </button>
+      <div className="bg-orange-50 p-4 rounded-[2rem] flex items-center justify-center gap-3 border border-orange-100">
+        {customerData.orderType === 'delivery' ? (
+          <>
+            <Truck className="w-5 h-5 text-[#FF7A00]" />
+            <span className="text-[10px] font-black uppercase text-black tracking-widest text-center">Курьерская доставка</span>
+          </>
+        ) : (
+          <>
+            <Store className="w-5 h-5 text-[#FF7A00]" />
+            <span className="text-[10px] font-black uppercase text-black tracking-widest text-center">Заказ на самовывоз</span>
+          </>
+        )}
       </div>
 
       <div className="bg-white p-5 rounded-[2.5rem] shadow-sm space-y-4 border border-gray-50">
@@ -69,9 +74,9 @@ const Cart: React.FC<CartProps> = ({ items, onUpdateQuantity, customerData, onCu
           <input type="tel" placeholder="Номер телефона" value={customerData.phone} onChange={e => onCustomerDataChange('phone', e.target.value)} className="w-full bg-gray-50 rounded-xl py-3.5 pl-11 pr-4 text-sm font-bold outline-none focus:bg-white transition-all" />
         </div>
         {customerData.orderType === 'delivery' && (
-          <div className="relative group animate-in slide-in-from-top-2">
-            <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#FF7A00]" />
-            <input type="text" placeholder="Адрес доставки" value={customerData.address} onChange={e => onCustomerDataChange('address', e.target.value)} className="w-full bg-gray-50 rounded-xl py-3.5 pl-11 pr-4 text-sm font-bold outline-none border-2 border-orange-50 focus:bg-white transition-all" />
+          <div className="relative group">
+            <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 group-focus-within:text-[#FF7A00]" />
+            <input type="text" placeholder="Адрес доставки" value={customerData.address} onChange={e => onCustomerDataChange('address', e.target.value)} className="w-full bg-gray-50 rounded-xl py-3.5 pl-11 pr-4 text-sm font-bold outline-none focus:bg-white transition-all" />
           </div>
         )}
       </div>

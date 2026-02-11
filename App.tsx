@@ -8,7 +8,7 @@ import Cart from './components/Cart';
 import Onboarding from './components/Onboarding';
 import RestaurantSelector from './components/RestaurantSelector';
 import OrderTypeSelector from './components/OrderTypeSelector';
-import { ShoppingCart, Utensils, History, Search, RefreshCw, MapPin, Truck, Store } from 'lucide-react';
+import { ShoppingCart, Utensils, History, Search, RefreshCw, MapPin, Store, Truck } from 'lucide-react';
 
 declare global {
   interface Window {
@@ -51,7 +51,6 @@ declare global {
 
 const BRAND_ORANGE = '#FF7800';
 
-// Безопасный вызов showAlert с поддержкой старых версий (до 6.2)
 export const safeShowAlert = (message: string, callback?: () => void) => {
   const tg = window.Telegram?.WebApp;
   if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) {
@@ -62,7 +61,6 @@ export const safeShowAlert = (message: string, callback?: () => void) => {
   }
 };
 
-// Безопасный вызов HapticFeedback (до 6.1)
 export const safeHaptic = (type: 'light' | 'medium' | 'heavy' | 'success' | 'error' | 'warning') => {
   const tg = window.Telegram?.WebApp;
   if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.1')) {
@@ -86,7 +84,7 @@ interface CustomerData {
   name: string;
   phone: string;
   address: string;
-  orderType: 'pickup' | 'delivery';
+  orderType: 'pickup' | 'delivery' | null;
 }
 
 export interface Restaurant {
@@ -114,7 +112,7 @@ const transformDriveUrl = (url: string): string => {
 const App: React.FC = () => {
   const [isRegistered, setIsRegistered] = useState<boolean>(() => localStorage.getItem('sd_registered') === 'true');
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
-  const [isOrderTypeConfirmed, setIsOrderTypeConfirmed] = useState<boolean>(false);
+  const [orderTypeChosen, setOrderTypeChosen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderComment, setOrderComment] = useState<string>('');
@@ -124,7 +122,7 @@ const App: React.FC = () => {
       name: window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || '',
       phone: '',
       address: '',
-      orderType: 'pickup'
+      orderType: null
     };
   });
 
@@ -174,12 +172,13 @@ const App: React.FC = () => {
     if (!tg) return;
 
     if (activeTab === 'cart' && cart.length > 0) {
+      const isDelivery = customerData.orderType === 'delivery';
       const isValid = customerData.name.length > 1 && 
-                      customerData.phone.replace(/\D/g, '').length >= 7 && 
-                      (customerData.orderType === 'pickup' || customerData.address.length > 5);
+                      customerData.phone.replace(/\D/g, '').length >= 7 &&
+                      (!isDelivery || customerData.address.length > 5);
       
       tg.MainButton.setParams({
-        text: isValid ? `ОФОРМИТЬ ЗАКАЗ: ${cartTotal.toLocaleString()} СУМ` : 'ЗАПОЛНИТЕ ВСЕ ПОЛЯ',
+        text: isValid ? `ОФОРМИТЬ ЗАКАЗ: ${cartTotal.toLocaleString()} СУМ` : (isDelivery && !customerData.address ? 'УКАЖИТЕ АДРЕС' : 'ЗАПОЛНИТЕ ПОЛЯ'),
         color: isValid ? '#000000' : '#d1d5db',
         textColor: isValid ? BRAND_ORANGE : '#9ca3af',
         isVisible: true,
@@ -199,8 +198,10 @@ const App: React.FC = () => {
     tg.MainButton.showProgress(false);
     
     const summary = cart.map((i: CartItem) => `${i.name} x${i.quantity}`).join('\n');
-    const type = customerData.orderType === 'pickup' ? '🏃 Самовывоз' : '🚚 Доставка';
-    const message = `🍟 ЗАКАЗ STREET DOG\n📍 ФИЛИАЛ: ${selectedRestaurant?.name}\n\n${type}\n👤 ${customerData.name}\n📞 ${customerData.phone}\n${customerData.orderType === 'delivery' ? `📍 ${customerData.address}` : ''}\n\n🛒 Товары:\n${summary}\n\n💬: ${orderComment || '-'}\n💰 ИТОГО: ${cartTotal.toLocaleString()} сум`;
+    const typeLabel = customerData.orderType === 'delivery' ? '🚗 Доставка' : '🏃 Самовывоз';
+    const addressLabel = customerData.orderType === 'delivery' ? `📍 Адрес: ${customerData.address}\n` : `📍 Филиал: ${selectedRestaurant?.name}\n`;
+    
+    const message = `🍟 ЗАКАЗ STREET DOG\n${typeLabel}\n${addressLabel}\n👤 ${customerData.name}\n📞 ${customerData.phone}\n\n🛒 Товары:\n${summary}\n\n💬: ${orderComment || '-'}\n💰 ИТОГО: ${cartTotal.toLocaleString()} сум`;
 
     const payload = { ...customerData, items: cart, total: cartTotal, message, initData: tg.initData, restaurant: selectedRestaurant };
 
@@ -234,7 +235,7 @@ const App: React.FC = () => {
     safeHaptic('medium');
   };
 
-  if (!isRegistered) return <Onboarding onConfirm={(d: { name: string; phone: string; address: string }) => {
+  if (!isRegistered) return <Onboarding onConfirm={(d) => {
     const newData: CustomerData = { ...customerData, ...d };
     setCustomerData(newData);
     localStorage.setItem('sd_user', JSON.stringify(newData));
@@ -247,13 +248,9 @@ const App: React.FC = () => {
     safeHaptic('medium');
   }} />;
 
-  if (!isOrderTypeConfirmed) return <OrderTypeSelector onSelect={(type, addr) => {
-    setCustomerData(prev => ({ 
-      ...prev, 
-      orderType: type, 
-      address: addr || prev.address 
-    }));
-    setIsOrderTypeConfirmed(true);
+  if (!orderTypeChosen) return <OrderTypeSelector onSelect={(type, address) => {
+    setCustomerData(prev => ({ ...prev, orderType: type, address: address || prev.address }));
+    setOrderTypeChosen(true);
     safeHaptic('medium');
   }} />;
 
@@ -268,7 +265,7 @@ const App: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
-             <button onClick={() => { setSelectedRestaurant(null); setIsOrderTypeConfirmed(false); }} className="bg-black/20 p-2.5 rounded-xl text-white active:scale-90 transition-transform">
+             <button onClick={() => { setSelectedRestaurant(null); setOrderTypeChosen(false); }} className="bg-black/20 p-2.5 rounded-xl text-white active:scale-90 transition-transform">
                <MapPin className="w-5 h-5" />
              </button>
              <button onClick={() => { setActiveTab('cart'); safeHaptic('light'); }} className="relative bg-black p-3 rounded-2xl shadow-xl active:scale-90 transition-transform">
@@ -279,17 +276,13 @@ const App: React.FC = () => {
         </div>
         
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2 px-2 py-1.5 bg-black/10 rounded-xl flex-grow mr-2 max-w-[70%]">
-             <MapPin className="w-3.5 h-3.5 text-black" />
-             <span className="text-[10px] font-black text-black uppercase truncate">{selectedRestaurant.name}</span>
+          <div className="flex items-center gap-2 px-3 py-2 bg-black/10 rounded-xl flex-grow mr-2 overflow-hidden">
+             {customerData.orderType === 'delivery' ? <Truck className="w-3.5 h-3.5 text-black shrink-0" /> : <Store className="w-3.5 h-3.5 text-black shrink-0" />}
+             <span className="text-[10px] font-black text-black uppercase truncate">
+               {customerData.orderType === 'delivery' ? `Доставка: ${customerData.address}` : `Самовывоз: ${selectedRestaurant.name}`}
+             </span>
           </div>
-          <button 
-            onClick={() => setIsOrderTypeConfirmed(false)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-black/20 text-white rounded-xl active:scale-95 transition-all"
-          >
-             {customerData.orderType === 'pickup' ? <Store className="w-3.5 h-3.5" /> : <Truck className="w-3.5 h-3.5" />}
-             <span className="text-[10px] font-black uppercase">{customerData.orderType === 'pickup' ? 'Самовывоз' : 'Доставка'}</span>
-          </button>
+          <button onClick={() => setOrderTypeChosen(false)} className="text-[8px] font-black uppercase bg-black text-[#FF7800] px-3 py-2 rounded-lg shrink-0">ИЗМЕНИТЬ</button>
         </div>
 
         {activeTab === 'menu' && (
@@ -329,8 +322,8 @@ const App: React.FC = () => {
                 setCart((prev: CartItem[]) => prev.map((i: CartItem) => i.id === id ? {...i, quantity: Math.max(0, i.quantity + d)} : i).filter((i: CartItem) => i.quantity > 0)); 
                 safeHaptic('light'); 
               }}
-              customerData={customerData}
-              onCustomerDataChange={(f: string, v: string) => setCustomerData((p: CustomerData) => ({...p, [f]: v}))}
+              customerData={customerData as any}
+              onCustomerDataChange={(f: string, v: string) => setCustomerData((p: any) => ({...p, [f]: v}))}
               comment={orderComment}
               onCommentChange={setOrderComment}
             />
