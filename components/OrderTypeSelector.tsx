@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { Truck, Store, ChevronRight, MapPin, Package, ArrowLeft, CheckCircle2, Search, Loader2, AlertCircle, MapPinned, LocateFixed, MessageSquare } from 'lucide-react';
 import { StreetDogLogo, safeShowAlert, safeHaptic, BRAND_ORANGE } from '../App';
-import { GoogleGenAI } from "@google/genai";
 
 interface OrderTypeSelectorProps {
   onSelect: (type: 'pickup' | 'delivery', address?: string) => void;
@@ -32,46 +31,49 @@ const OrderTypeSelector: React.FC<OrderTypeSelectorProps> = ({ onSelect }) => {
     setVerificationStatus('loading');
     
     try {
-      // In this environment, API_KEY is available in process.env.API_KEY
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY as string });
-      
-      let prompt = "";
-      let locationConfig = { latLng: { latitude: 41.5503, longitude: 60.6308 } }; // Urgench default
+      const urgenchCenter = { lat: 41.5534, lng: 60.6311 };
 
       if (coords) {
-        locationConfig = { latLng: { latitude: coords.lat, longitude: coords.lng } };
-        prompt = `What is the exact street address at these coordinates in Urgench, Uzbekistan? Latitude: ${coords.lat}, Longitude: ${coords.lng}. Return ONLY the formatted address in Russian (Street name and House number). If outside Urgench or impossible to determine, say "NOT_IN_URGENCH".`;
-      } else {
-        prompt = `Verify if this address exists in Urgench, Uzbekistan: "${targetAddress}". 
-                   If it's a valid street or place, return ONLY the formatted address in Russian. 
-                   If it's not found or too vague, say "NOT_FOUND".`;
-      }
+        const maxDistanceKm = 20;
+        const toRad = (value: number) => (value * Math.PI) / 180;
+        const earthRadiusKm = 6371;
+        const dLat = toRad(coords.lat - urgenchCenter.lat);
+        const dLng = toRad(coords.lng - urgenchCenter.lng);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(urgenchCenter.lat)) *
+            Math.cos(toRad(coords.lat)) *
+            Math.sin(dLng / 2) ** 2;
+        const distance = 2 * earthRadiusKm * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-          tools: [{ googleMaps: {} }],
-          toolConfig: {
-            retrievalConfig: locationConfig
-          }
-        },
-      });
-
-      const result = response.text?.trim() || '';
-      
-      if (result.includes("NOT_FOUND") || result.includes("NOT_IN_URGENCH")) {
-        setVerificationStatus('error');
-        safeHaptic('error');
-        if (result.includes("NOT_IN_URGENCH")) {
-           safeShowAlert("Извините, доставка работает только по городу Ургенч.");
+        if (distance > maxDistanceKm) {
+          setVerificationStatus('error');
+          safeHaptic('error');
+          safeShowAlert('Извините, доставка работает только по городу Ургенч.');
+          return;
         }
-      } else {
+
+        const result = `GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}, Ургенч`;
         setFormattedAddress(result);
-        setAddress(result); 
+        setAddress(result);
         setVerificationStatus('success');
         safeHaptic('success');
+        return;
       }
+
+      const normalizedAddress = targetAddress.trim();
+      const hasStreetHint = /(ул\.|улица|проспект|пр-т|дом|д\.|переулок|мкр|район)/i.test(normalizedAddress);
+
+      if (normalizedAddress.length < 5 || !hasStreetHint) {
+        setVerificationStatus('error');
+        safeHaptic('error');
+        return;
+      }
+
+      setFormattedAddress(normalizedAddress);
+      setAddress(normalizedAddress);
+      setVerificationStatus('success');
+      safeHaptic('success');
     } catch (error) {
       console.error("Verification error:", error);
       setVerificationStatus('error');
