@@ -1,13 +1,12 @@
 
 import React, { useState } from 'react';
 import { Truck, Store, ChevronRight, MapPin, Package, ArrowLeft, CheckCircle2, Search, Loader2, AlertCircle, MapPinned, LocateFixed, MessageSquare } from 'lucide-react';
-import { StreetDogLogo, safeShowAlert, safeHaptic } from '../App';
+import { StreetDogLogo, safeShowAlert, safeHaptic, BRAND_ORANGE } from '../App';
+import { GoogleGenAI } from "@google/genai";
 
 interface OrderTypeSelectorProps {
   onSelect: (type: 'pickup' | 'delivery', address?: string) => void;
 }
-
-const BRAND_ORANGE = '#FF7800';
 
 const OrderTypeSelector: React.FC<OrderTypeSelectorProps> = ({ onSelect }) => {
   const [view, setView] = useState<'selection' | 'address'>('selection');
@@ -29,24 +28,19 @@ const OrderTypeSelector: React.FC<OrderTypeSelectorProps> = ({ onSelect }) => {
     const targetAddress = manualAddress || address;
     if (!targetAddress && !coords) return;
     
-    const apiKey = typeof process !== 'undefined' ? process.env.API_KEY : null;
-    if (!apiKey) {
-      console.error("API_KEY is not defined");
-      return;
-    }
-
     setIsChecking(true);
     setVerificationStatus('loading');
     
     try {
-      const ai = new GoogleGenAI({ apiKey });
+      // In this environment, API_KEY is available in process.env.API_KEY
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY as string });
       
       let prompt = "";
       let locationConfig = { latLng: { latitude: 41.5503, longitude: 60.6308 } }; // Urgench default
 
       if (coords) {
         locationConfig = { latLng: { latitude: coords.lat, longitude: coords.lng } };
-        prompt = `What is the exact street address at these coordinates in Urgench, Uzbekistan? Latitude: ${coords.lat}, Longitude: ${coords.lng}. Return ONLY the formatted address in Russian (Street name and House number). If outside Urgench, say "NOT_IN_URGENCH".`;
+        prompt = `What is the exact street address at these coordinates in Urgench, Uzbekistan? Latitude: ${coords.lat}, Longitude: ${coords.lng}. Return ONLY the formatted address in Russian (Street name and House number). If outside Urgench or impossible to determine, say "NOT_IN_URGENCH".`;
       } else {
         prompt = `Verify if this address exists in Urgench, Uzbekistan: "${targetAddress}". 
                    If it's a valid street or place, return ONLY the formatted address in Russian. 

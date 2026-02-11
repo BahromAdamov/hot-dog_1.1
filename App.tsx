@@ -8,7 +8,8 @@ import Cart from './components/Cart';
 import Onboarding from './components/Onboarding';
 import RestaurantSelector from './components/RestaurantSelector';
 import OrderTypeSelector from './components/OrderTypeSelector';
-import { ShoppingCart, Utensils, History, Search, RefreshCw, MapPin, Store, Truck } from 'lucide-react';
+import SuccessScreen from './components/SuccessScreen';
+import { ShoppingCart, Utensils, History, Search, RefreshCw, MapPin, Store, Truck, Sparkles } from 'lucide-react';
 
 declare global {
   interface Window {
@@ -18,6 +19,7 @@ declare global {
         expand: () => void;
         close: () => void;
         setHeaderColor: (color: string) => void;
+        setBackgroundColor: (color: string) => void;
         sendData: (data: string) => void;
         version: string;
         initData: string;
@@ -43,13 +45,21 @@ declare global {
           showProgress: (leaveActive: boolean) => void;
           hideProgress: () => void;
         };
+        BackButton: {
+          isVisible: boolean;
+          show: () => void;
+          hide: () => void;
+          onClick: (callback: () => void) => void;
+          offClick: (callback: () => void) => void;
+        };
         showAlert: (message: string, callback?: () => void) => void;
+        showConfirm: (message: string, callback?: (ok: boolean) => void) => void;
       };
     };
   }
 }
 
-const BRAND_ORANGE = '#FF7800';
+export const BRAND_ORANGE = '#FF7800';
 
 export const safeShowAlert = (message: string, callback?: () => void) => {
   const tg = window.Telegram?.WebApp;
@@ -116,6 +126,7 @@ const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'menu' | 'cart'>('menu');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderComment, setOrderComment] = useState<string>('');
+  const [orderSuccess, setOrderSuccess] = useState<boolean>(false);
   const [customerData, setCustomerData] = useState<CustomerData>(() => {
     const saved = localStorage.getItem('sd_user');
     return saved ? JSON.parse(saved) : {
@@ -164,6 +175,7 @@ const App: React.FC = () => {
       tg.ready();
       tg.expand();
       if (tg.setHeaderColor) tg.setHeaderColor(BRAND_ORANGE);
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#FFFFFF');
     }
   }, []);
 
@@ -171,14 +183,14 @@ const App: React.FC = () => {
     const tg = window.Telegram?.WebApp;
     if (!tg) return;
 
-    if (activeTab === 'cart' && cart.length > 0) {
+    if (activeTab === 'cart' && cart.length > 0 && !orderSuccess) {
       const isDelivery = customerData.orderType === 'delivery';
       const isValid = customerData.name.length > 1 && 
                       customerData.phone.replace(/\D/g, '').length >= 7 &&
                       (!isDelivery || customerData.address.length > 5);
       
       tg.MainButton.setParams({
-        text: isValid ? `ОФОРМИТЬ ЗАКАЗ: ${cartTotal.toLocaleString()} СУМ` : (isDelivery && !customerData.address ? 'УКАЖИТЕ АДРЕС' : 'ЗАПОЛНИТЕ ПОЛЯ'),
+        text: isValid ? `ЗАКАЗАТЬ: ${cartTotal.toLocaleString()} СУМ` : (isDelivery && !customerData.address ? 'УКАЖИТЕ АДРЕС' : 'ЗАПОЛНИТЕ ПОЛЯ'),
         color: isValid ? '#000000' : '#d1d5db',
         textColor: isValid ? BRAND_ORANGE : '#9ca3af',
         isVisible: true,
@@ -190,7 +202,28 @@ const App: React.FC = () => {
     } else {
       tg.MainButton.hide();
     }
-  }, [activeTab, cart, customerData, cartTotal]);
+  }, [activeTab, cart, customerData, cartTotal, orderSuccess]);
+
+  // Back Button Handling
+  useEffect(() => {
+    const tg = window.Telegram?.WebApp;
+    if (!tg) return;
+
+    if (activeTab === 'cart' || !!selectedProduct) {
+      tg.BackButton.show();
+      const onBack = () => {
+        if (selectedProduct) {
+          setSelectedProduct(null);
+        } else {
+          setActiveTab('menu');
+        }
+      };
+      tg.BackButton.onClick(onBack);
+      return () => tg.BackButton.offClick(onBack);
+    } else {
+      tg.BackButton.hide();
+    }
+  }, [activeTab, selectedProduct]);
 
   const handleCheckout = async () => {
     const tg = window.Telegram?.WebApp;
@@ -210,7 +243,7 @@ const App: React.FC = () => {
         const res = await fetch(BACKEND_API_URL, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         if (res.ok) {
           safeHaptic('success');
-          safeShowAlert("✅ Заказ принят!", () => tg.close());
+          setOrderSuccess(true);
           return;
         }
       } catch (e) {}
@@ -219,7 +252,7 @@ const App: React.FC = () => {
     try {
       tg.sendData(JSON.stringify(payload));
       safeHaptic('success');
-      setTimeout(() => tg.close(), 100);
+      setOrderSuccess(true);
     } catch (e) {
       safeShowAlert("Оформление доступно только через официального бота Street Dog.");
       tg.MainButton.hideProgress();
@@ -234,6 +267,11 @@ const App: React.FC = () => {
     });
     safeHaptic('medium');
   };
+
+  if (orderSuccess) return <SuccessScreen onClose={() => {
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.close();
+  }} />;
 
   if (!isRegistered) return <Onboarding onConfirm={(d) => {
     const newData: CustomerData = { ...customerData, ...d };
@@ -313,6 +351,12 @@ const App: React.FC = () => {
             {products.filter((p: Burger) => (selectedCategory === 'All' || p.category === selectedCategory) && p.name.toLowerCase().includes(searchQuery.toLowerCase())).map((p: Burger) => (
               <BurgerCard key={p.id} burger={p} onAddToCart={addToCart} onClick={setSelectedProduct} />
             ))}
+            {products.filter((p: Burger) => (selectedCategory === 'All' || p.category === selectedCategory) && p.name.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
+               <div className="col-span-2 py-20 text-center text-gray-300">
+                  <Search className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                  <p className="text-[10px] font-black uppercase">Ничего не найдено</p>
+               </div>
+            )}
           </div>
         ) : (
           <div className="animate-in slide-in-from-right-10 duration-300">
